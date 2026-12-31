@@ -29,7 +29,7 @@ function frame(stage: Stage, mood: Mood, step: number, reaction: State['reaction
     eyes: reaction ? 'smile' : isBlinking ? 'closed' : EYES[mood],
     mouthOpen: reaction === 'nom' && step % 2 === 0,
   } as const
-  const cells = toCells(drawPixels(pose, COLUMNS * 2, MODEL_ROWS * 2))
+  const cells = toCells(drawPixels(pose, COLUMNS * 2, MODEL_ROWS * 2, 1))
   if (frames.size > 300) frames.clear()
   frames.set(key, cells)
   return cells

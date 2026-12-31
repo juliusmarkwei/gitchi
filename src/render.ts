@@ -6,7 +6,8 @@ export type Pixel = Rgb | null
 const TILT = 0.2
 const HEIGHT = 2.75
 const CENTER = 0.12
-const FAR = 2.2
+const FAR = 1.5
+const NEAR_ENOUGH = 0.01
 const LIGHT = [-0.45, 0.68, 0.58] as const
 
 export function drawPixels(pose: Pose, width: number, height: number, samples = 2): Pixel[][] {
@@ -22,18 +23,17 @@ export function drawPixels(pose: Pose, width: number, height: number, samples = 
 
   function trace(sx: number, sy: number): Pixel {
     let sz = FAR
-    for (let step = 0; step < 48 && sz > -FAR; step++) {
+    for (let step = 0; step < 32 && sz > -FAR; step++) {
       const d = distance(...at(sx, sy, sz))
-      if (d < 0.004) return shade(sx, sy, sz)
-      sz -= d * 0.9
+      if (d < NEAR_ENOUGH) return shade(sx, sy, sz, d)
+      sz -= d * 0.95
     }
     return null
   }
 
-  function shade(sx: number, sy: number, sz: number): Rgb {
+  function shade(sx: number, sy: number, sz: number, here: number): Rgb {
     const e = 0.01
-    const slope = (dx: number, dy: number, dz: number) =>
-      distance(...at(sx + dx, sy + dy, sz + dz)) - distance(...at(sx - dx, sy - dy, sz - dz))
+    const slope = (dx: number, dy: number, dz: number) => distance(...at(sx + dx, sy + dy, sz + dz)) - here
     const [x, y, z] = [slope(e, 0, 0), slope(0, e, 0), slope(0, 0, e)]
     const length = Math.hypot(x, y, z) || 1
     const [nx, ny, nz] = [x / length, y / length, z / length]
