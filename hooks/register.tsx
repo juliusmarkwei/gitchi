@@ -1,7 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { changePet, describePet, describeSettings, hatch, parseOptions, parsePet, POSITIONS, SIZES } from '../src/pet.ts'
+import { ACTIONS } from '../src/behavior.ts'
+import { ACTION_FILE, parseCommand, parseOrder } from '../src/command.ts'
+import { BEHAVIORS, changePet, describePet, describeSettings, hatch, parsePet, POSITIONS, SIZES } from '../src/pet.ts'
 import type { Options, Pet } from '../src/pet.ts'
 import { loadSummary, STALE_MS } from '../src/summary.ts'
 import { HEARTBEAT_FILE, isAlive, TERMINALS } from '../src/terminals.ts'
@@ -14,7 +16,7 @@ const PROMPT_ROWS = 5
 const FRONT_ROWS = 8
 const NO_FOLDER = 'I cannot find your code folder. Type /gitchi --root <folder>'
 
-const scene = atom({ plugin: 'gitchi', key: 'scene' } as const, null, { shape: 'scene-2' })
+const scene = atom({ plugin: 'gitchi', key: 'scene' } as const, null, { shape: 'scene-3' })
 
 async function folder($: EngineInterface) {
   return (await $.env.get('GITCHI_HOME')) ?? `${await $.env.get('HOME')}/.config/gitchi`
@@ -49,9 +51,9 @@ async function isOnTerminalWindow($: EngineInterface) {
   return beat !== null && isAlive(beat.mtimeMs, await $.clock.now())
 }
 
-function look({ pet, summary, now }: Scene) {
+function look({ pet, summary, now, order }: Scene) {
   const { name, stage, mood, eaten } = describePet(pet, summary, now)
-  return { name, stage, mood, eaten, size: pet.size ?? 'medium' }
+  return { name, stage, mood, eaten, size: pet.size ?? 'medium', behavior: pet.behavior ?? 'lively', order }
 }
 
 function place({ pet: { position = 'bottom-right', size }, isElsewhere }: Scene) {
@@ -61,7 +63,7 @@ function place({ pet: { position = 'bottom-right', size }, isElsewhere }: Scene)
 }
 
 const isSame = (a: Scene | null, b: Scene) =>
-  a !== null && JSON.stringify([a.pet, a.summary, a.isElsewhere]) === JSON.stringify([b.pet, b.summary, b.isElsewhere]) && b.now - a.now < STALE_MS
+  a !== null && JSON.stringify({ ...a, now: 0 }) === JSON.stringify({ ...b, now: 0 }) && b.now - a.now < STALE_MS
 
 async function save($: EngineInterface, { root, ...options }: Options) {
   const path = root?.replace(/^~(?=\/|$)/, (await $.env.get('HOME')) ?? '~')
@@ -77,7 +79,8 @@ async function refresh($: EngineInterface, force = false) {
   const pet = await loadPet($)
   const summary = await loadHostSummary($, pet, force)
   if (!summary) return
-  const next = { pet, summary, now: await $.clock.now(), isElsewhere: await isOnTerminalWindow($) }
+  const order = await $.fs.read(`${await folder($)}/${ACTION_FILE}`).then(parseOrder).catch(() => null)
+  const next = { pet, summary, now: await $.clock.now(), isElsewhere: await isOnTerminalWindow($), order }
   if (!isSame(await read($, scene), next)) await update($, scene, () => next)
 }
 
@@ -85,8 +88,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'gitchi',
-      description: 'See how your pet is doing, move it or resize it',
-      argumentHint: `[--position ${POSITIONS.join('|')}] [--size ${SIZES.join('|')}] [--root folder] [--name name]`,
+      description: 'See how your pet is doing, or tell it what to do',
+      argumentHint: `[${ACTIONS.join('|')}] [--position ${POSITIONS.join('|')}] [--size ${SIZES.join('|')}] [--behavior ${BEHAVIORS.join('|')}] [--sound on|off] [--root folder] [--name name]`,
       immediate: true,
     })
     const tick = () => refresh($).catch(error => $.ui.log(`gitchi: ${error.message}`))
@@ -99,11 +102,17 @@ export const register: Register = on => {
 
   on('command.run', { command: 'gitchi' }, async ($, e) => {
     if (e.args.trim()) {
-      const options = parseOptions(e.args)
-      if (!options) return { text: `Use /gitchi --position ${POSITIONS.join('|')}, --size ${SIZES.join('|')}, --root <folder> or --name <name>` }
+      const command = parseCommand(e.args)
+      if (!command) return { text: `Use /gitchi ${ACTIONS.join('|')}, --position ${POSITIONS.join('|')}, --size ${SIZES.join('|')}, --behavior ${BEHAVIORS.join('|')}, --sound on|off, --root <folder> or --name <name>` }
       try {
-        const pet = await save($, options)
-        await refresh($, options.root !== undefined)
+        if ('action' in command) {
+          const order = { action: command.action, at: await $.clock.now() }
+          await $.fs.write(`${await folder($)}/${ACTION_FILE}`, JSON.stringify(order))
+          await refresh($)
+          return { text: `${(await loadPet($)).name}: ${command.action}!` }
+        }
+        const pet = await save($, command.options)
+        await refresh($, command.options.root !== undefined)
         return { text: describeSettings(pet) }
       } catch (error) {
         return { text: error instanceof Error ? error.message : String(error) }

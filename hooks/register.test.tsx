@@ -5,6 +5,7 @@ const scene = (position?: string, size?: string, isElsewhere = false) => ({
   summary: { lastMeal: null, eaten: 12, streak: 0, unpushed: 0 },
   now: 1,
   isElsewhere,
+  order: null,
 })
 
 const BESIDE = {
@@ -35,7 +36,7 @@ const cases = [
 
 for (const [position, size, beside, underlay, isElsewhere] of cases) {
   test(`${size ?? 'default'} pet at ${position ?? 'default'} is drawn in the right layer${isElsewhere ? ', which is none when it floats over the window' : ''}`, async ($, on) => {
-    on('state.get', () => ({ value: { value: { shape: 'scene-2', value: scene(position, size, isElsewhere) }, version: 1 } }))
+    on('state.get', () => ({ value: { value: { shape: 'scene-3', value: scene(position, size, isElsewhere) }, version: 1 } }))
     on('ui.render', ($, e) => {
       const { Text } = $.ui.resolve(e)
       return <Text>engine</Text>

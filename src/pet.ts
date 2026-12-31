@@ -9,12 +9,20 @@ export type Position = (typeof POSITIONS)[number]
 export const SIZES = ['small', 'medium', 'large'] as const
 export type Size = (typeof SIZES)[number]
 
+export const BEHAVIORS = ['lively', 'calm', 'still'] as const
+export type Behavior = (typeof BEHAVIORS)[number]
+
+export const SOUNDS = ['on', 'off'] as const
+export type Sound = (typeof SOUNDS)[number]
+
 export interface Pet {
   name: string
   hatchedAt: number
   root?: string
   position?: Position
   size?: Size
+  behavior?: Behavior
+  sound?: Sound
 }
 
 export interface Summary {
@@ -44,12 +52,12 @@ export function parsePet(raw: string): Pet {
   return pet
 }
 
-export type Options = Partial<Record<'name' | 'root' | 'position' | 'size', string>>
+export type Options = Partial<Record<'name' | 'root' | 'position' | 'size' | 'behavior' | 'sound', string>>
 
 export function parseOptions(text: string): Options | null {
   const options: Options = {}
   for (const part of text.trim().split(/\s+(?=--)/)) {
-    const [, flag, value] = /^--(name|root|position|size)(?:\s+|=)(\S.*)$/.exec(part) ?? []
+    const [, flag, value] = /^--(name|root|position|size|behavior|sound)(?:\s+|=)(\S.*)$/.exec(part) ?? []
     if (!flag || !value) return null
     options[flag as keyof Options] = value
   }
@@ -62,7 +70,7 @@ function choose<T extends string>(label: string, choices: readonly T[], value: s
   return choice
 }
 
-export function changePet(pet: Pet, { name, root, position, size }: Options): Pet {
+export function changePet(pet: Pet, { name, root, position, size, behavior, sound }: Options): Pet {
   const next = { ...pet }
   if (name !== undefined) {
     next.name = name.replace(/\p{Cc}/gu, '').trim()
@@ -71,11 +79,13 @@ export function changePet(pet: Pet, { name, root, position, size }: Options): Pe
   if (root !== undefined) next.root = root
   if (position !== undefined) next.position = choose('Position', POSITIONS, position)
   if (size !== undefined) next.size = choose('Size', SIZES, size)
+  if (behavior !== undefined) next.behavior = choose('Behavior', BEHAVIORS, behavior)
+  if (sound !== undefined) next.sound = choose('Sound', SOUNDS, sound)
   return next
 }
 
-export const describeSettings = ({ name, position = 'bottom-right', size = 'medium', root = 'your code folder' }: Pet) =>
-  `Saved. ${name}: ${size}, ${position}, watching ${root}.`
+export const describeSettings = ({ name, position = 'bottom-right', size = 'medium', behavior = 'lively', sound = 'on', root = 'your code folder' }: Pet) =>
+  `Saved. ${name}: ${size}, ${position}, ${behavior}, sound ${sound}, watching ${root}.`
 
 const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 

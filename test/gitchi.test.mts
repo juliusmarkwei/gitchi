@@ -5,10 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
+import { carryOn, frameAt, isBlinking, MOTIONS, obey, poseFor, rest, start, stroke } from '../src/behavior.ts'
+import type { Clip } from '../src/behavior.ts'
+import { parseCommand, parseOrder } from '../src/command.ts'
 import { findRoot, readActivity } from '../src/git.ts'
 import { changePet, describePet, parseOptions, streakDays, summarize } from '../src/pet.ts'
 import type { Mood, Stage } from '../src/pet.ts'
 import { drawPixels, toCells } from '../src/render.ts'
+import { makeSound } from '../src/sound.ts'
 import { exec } from '../src/store.ts'
 import { loadSummary } from '../src/summary.ts'
 
@@ -52,6 +56,57 @@ test('reads the flags typed after /gitchi', () => {
   assert.throws(() => changePet(pet, { position: 'middle' }), /Position must be/)
   assert.throws(() => changePet(pet, { size: 'huge' }), /Size must be/)
   assert.throws(() => changePet(pet, { name: ' ' }), /between 1 and 16/)
+})
+
+test('acts by mood, rests in between, and obeys', () => {
+  const idle = rest('lively', now, () => 0)
+  assert.equal(carryOn(idle, 'grumpy', 'lively', now + 1000), idle)
+  const act = carryOn(idle, 'grumpy', 'lively', idle.end, () => 0)
+  assert.equal(act.clip, 'sit')
+  assert.equal(carryOn(act, 'grumpy', 'lively', act.end, () => 0).clip, 'idle')
+  assert.equal(carryOn(rest('calm', now), 'suspicious', 'calm', now + 80_000, () => 0).clip, 'sit')
+  assert.equal(carryOn(rest('still', now), 'happy', 'still', now + 9 * HOUR).clip, 'idle')
+  assert.ok(obey('sleep', 'lively', now).end > now + HOUR)
+  assert.equal(obey('stand', 'lively', now).clip, 'idle')
+})
+
+test('stays in its place when stroked', () => {
+  const sleeping = obey('sleep', 'lively', now)
+  const once = stroke(sleeping, now + 1000)
+  const twice = stroke(once, now + 2000)
+  assert.equal(poseFor(twice.clip, 0, 'adult', 'happy').isSitting, true)
+  assert.equal(carryOn(twice, 'happy', 'lively', twice.end), sleeping)
+  assert.equal(stroke(rest('lively', now), now).clip, 'purr')
+})
+
+test('every clip has a pose for each frame it can show', () => {
+  for (const clip of Object.keys(MOTIONS) as Clip[]) {
+    const act = clip === 'idle' ? rest('calm', 0) : start(clip, 0)
+    for (let time = 0; time < act.end; time += 77) {
+      const frame = frameAt(act, time)
+      assert.ok(frame >= 0 && frame < MOTIONS[clip].frames, `${clip} ${frame}`)
+      assert.ok(Number.isFinite(poseFor(clip, frame, 'adult', 'happy').yaw))
+    }
+  }
+})
+
+test('blinks at uneven moments, whatever it is doing', () => {
+  const starts = Array.from({ length: 6000 }, (_, i) => i * 50).filter(time => isBlinking(time) && !isBlinking(time - 50))
+  const gaps = starts.slice(1).map((time, i) => time - (starts[i] ?? 0))
+  assert.ok(starts.length > 80 && starts.length < 170, `${starts.length}`)
+  assert.ok(new Set(gaps).size > 30)
+  assert.ok(Math.max(...gaps) < 6500)
+  for (const clip of ['idle', 'wave', 'walk', 'sit', 'jump', 'spin'] as Clip[]) {
+    assert.deepEqual([false, true].map(isBlink => poseFor(clip, 0, 'adult', 'happy', isBlink).eyes), ['open', 'closed'])
+  }
+})
+
+test('understands actions and settings, and ignores junk', () => {
+  assert.deepEqual(parseCommand(' dance '), { action: 'dance' })
+  assert.deepEqual(parseCommand('--behavior calm'), { options: { behavior: 'calm' } })
+  assert.equal(parseCommand('explode'), null)
+  assert.deepEqual(parseOrder('{"action":"sit","at":5}'), { action: 'sit', at: 5 })
+  for (const bad of ['', 'null', '{"action":"explode","at":5}', '{"action":"sit"}']) assert.equal(parseOrder(bad), null)
 })
 
 test('draws every stage and mood from all sides without breaking the grid', () => {
@@ -112,6 +167,19 @@ test('shares one repo scan until it is stale or forced', async t => {
   assert.equal(scans, 3)
 })
 
+test('makes short, varied sounds that never clip', () => {
+  const sounds = Array.from({ length: 40 }, () => makeSound())
+  for (const wav of sounds) {
+    assert.equal(wav.toString('latin1', 0, 4), 'RIFF')
+    assert.equal(wav.readUInt32LE(40), wav.length - 44)
+    const seconds = (wav.length - 44) / 2 / 22_050
+    assert.ok(seconds > 0.15 && seconds < 1, `${seconds}s`)
+    const loudest = Math.max(...Array.from({ length: (wav.length - 44) / 2 }, (_, i) => Math.abs(wav.readInt16LE(44 + i * 2))))
+    assert.ok(loudest > 2000 && loudest < 16_000, `${loudest}`)
+  }
+  assert.equal(new Set(sounds.map(wav => wav.toString('base64'))).size, 40)
+})
+
 test('finds the code folder, or says there is none', async t => {
   const home = tempFolder(t)
   assert.equal(await findRoot(exec, home), null)
@@ -128,5 +196,5 @@ test('the command saves flags and rejects bad ones', t => {
   assert.deepEqual([saved.position, saved.size, saved.name, saved.root], ['top-left', 'small', 'Biscuit', home])
   assert.throws(() => gitchi('--position', 'middle'), /Position must be one of/)
   assert.throws(() => gitchi('--root', join(home, 'nope')), /is not a folder/)
-  assert.throws(() => gitchi('dance'), /don't know/)
+  assert.throws(() => gitchi('explode'), /don't know/)
 })

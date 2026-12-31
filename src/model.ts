@@ -18,6 +18,10 @@ export interface Pose {
   yaw: number
   eyes: Eyes
   mouthOpen: boolean
+  arms?: [number, number]
+  armSwing?: number
+  legSwing?: number
+  isSitting?: boolean
 }
 
 export const FUR: Record<Mood, Rgb> = {
@@ -58,7 +62,38 @@ function stud(x: number, y: number, z: number, cy: number, radius: number, half:
   return Math.sqrt(or * or + oy * oy) + Math.min(Math.max(dr, dy), 0)
 }
 
-export function createModel({ stage, mood, eyes, mouthOpen }: Omit<Pose, 'yaw'>) {
+const SITTING_DROP = 0.3
+
+export function createModel({ stage, mood, eyes, mouthOpen, arms = [0, 0], armSwing = 0, legSwing = 0, isSitting = false }: Omit<Pose, 'yaw'>) {
+  const drop = isSitting && stage !== 'hatchling' ? SITTING_DROP : 0
+  const angles = [-1, 1].map((sign, i) => {
+    const [raise, swing, step] = [arms[i] ?? 0, sign * armSwing, isSitting ? 1.4 : sign * legSwing]
+    return {
+      raiseCos: Math.cos(raise), raiseSin: Math.sin(raise),
+      swingCos: Math.cos(swing), swingSin: Math.sin(swing),
+      stepCos: Math.cos(step), stepSin: Math.sin(step),
+    }
+  })
+
+  function arm(side: number, y: number, z: number, angle: (typeof angles)[number]) {
+    const [px, py] = [side - 0.68, y + 0.08]
+    const down = py * angle.raiseCos - px * angle.raiseSin
+    return block(
+      px * angle.raiseCos + py * angle.raiseSin,
+      down * angle.swingCos - z * angle.swingSin,
+      down * angle.swingSin + z * angle.swingCos,
+      [0, -0.34, 0], [0.19, 0.38, 0.22], 0.05)
+  }
+
+  function leg(side: number, y: number, z: number, angle: (typeof angles)[number]) {
+    const down = y + 0.8
+    return block(
+      side - 0.24,
+      down * angle.stepCos - z * angle.stepSin,
+      down * angle.stepSin + z * angle.stepCos,
+      [0, -0.22, 0], [0.21, 0.24, 0.26], 0.04)
+  }
+
   const skin = FUR[mood]
   const colors: Record<Part, Rgb> = {
     skin,
@@ -71,7 +106,8 @@ export function createModel({ stage, mood, eyes, mouthOpen }: Omit<Pose, 'yaw'>)
   }
   let part: Part = 'skin'
 
-  function distance(x: number, y: number, z: number) {
+  function distance(x: number, height: number, z: number) {
+    const y = height + drop
     const side = Math.abs(x)
     let d = block(x, y, z, [0, 0.42, 0], [0.66, 0.5, HEAD_FRONT], 0.13)
     part = 'skin'
@@ -89,8 +125,11 @@ export function createModel({ stage, mood, eyes, mouthOpen }: Omit<Pose, 'yaw'>)
     }
 
     add(block(x, y, z, [0, -0.44, 0], [0.46, 0.4, 0.28], 0.04), 'shirt')
-    add(block(side, y, z, [0.68, -0.42, 0], [0.19, 0.38, 0.22], 0.05), 'skin')
-    add(block(side, y, z, [0.24, -1.02, 0], [0.21, 0.24, 0.26], 0.04), 'legs')
+    const angle = angles[x < 0 ? 0 : 1]
+    if (angle) {
+      add(arm(side, y, z, angle), 'skin')
+      add(leg(side, y, z, angle), 'legs')
+    }
 
     if (stage === 'kid') {
       add(stud(x, y, z, 0.98, 0.26, 0.1), 'skin')
@@ -144,7 +183,7 @@ export function createModel({ stage, mood, eyes, mouthOpen }: Omit<Pose, 'yaw'>)
 
   function color(x: number, y: number, z: number): Rgb {
     distance(x, y, z)
-    return (part === 'skin' && z > HEAD_FRONT - 0.08 && face(x, y)) || colors[part]
+    return (part === 'skin' && z > HEAD_FRONT - 0.08 && face(x, y + drop)) || colors[part]
   }
 
   return { distance, color }

@@ -1,24 +1,20 @@
 import { writeFileSync } from 'node:fs'
+import { poseFor } from '../src/behavior.ts'
+import type { Clip } from '../src/behavior.ts'
+import type { Mood, Stage } from '../src/pet.ts'
 import { drawPixels } from '../src/render.ts'
-import type { Pose } from '../src/model.ts'
 
-const [file = 'picture.svg', size = '14', ...poses] = process.argv.slice(2)
-const rows = Number(size)
-const [w, h] = [6, 12]
-const gap = 2
-let body = ''
-const list: Pose[] = poses.map(text => {
-  const [stage, mood, yaw, eyes = 'open'] = text.split(',')
-  return { stage, mood, yaw: Number(yaw), eyes, mouthOpen: false } as Pose
+const [file = 'picture.svg', ...poses] = process.argv.slice(2)
+const [columns, rows, size, margin] = [88, 80, 4, 12]
+const width = poses.length * columns * size + margin * 2
+const height = rows * size + margin * 2
+
+const body = poses.flatMap((text, index) => {
+  const [stage, mood, clip, frame] = text.split(',')
+  const pose = poseFor(clip as Clip, Number(frame), stage as Stage, mood as Mood)
+  return drawPixels(pose, columns, rows, 4, 1).flatMap((line, y) =>
+    line.map((pixel, x) => pixel &&
+      `<rect x="${margin + (index * columns + x) * size}" y="${margin + y * size}" width="${size + 0.2}" height="${size + 0.2}" fill="rgb(${pixel.map(Math.round)})"/>`))
 })
-const wide = rows * 2 + gap * 2
-list.forEach((pose, index) =>
-  drawPixels(pose, rows * 2 + 4, rows, 4).forEach((line, y) =>
-    line.forEach((pixel, x) => {
-      if (!pixel) return
-      body += `<rect x="${(index * wide + x) * w}" y="${y * h}" width="${w + 0.3}" height="${h + 0.3}" fill="rgb(${pixel.map(Math.round)})"/>`
-    }),
-  ),
-)
-const [width, height] = [list.length * wide * w, rows * h]
-writeFileSync(file, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 ${width + 24} ${height + 24}" width="${width + 24}" height="${height + 24}"><rect x="-12" y="-12" width="${width + 24}" height="${height + 24}" rx="14" fill="#16141f"/>${body}</svg>`)
+
+writeFileSync(file, `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="14" fill="#16141f"/>${body.filter(Boolean).join('')}</svg>`)

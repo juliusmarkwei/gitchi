@@ -118,8 +118,3 @@ export function toCells(pixels: Pixel[][]): Cell[][] {
   }
   return rows
 }
-
-export const turn = (step: number, steps: number) => {
-  const angle = (step / steps) * Math.PI * 2
-  return angle - 0.85 * Math.sin(angle)
-}
