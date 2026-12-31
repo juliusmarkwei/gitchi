@@ -1,0 +1,21 @@
+export interface Scene {
+  pet: {
+    name: string
+    hatchedAt: number
+    root?: string
+    position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'off'
+  }
+  summary: {
+    lastMeal: { time: number; repo: string } | null
+    eaten: number
+    streak: number
+    unpushed: number
+  }
+  now: number
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    gitchi: { scene: Shaped<Scene | null> }
+  }
+}

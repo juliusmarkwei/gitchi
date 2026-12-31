@@ -1,0 +1,14 @@
+{
+  "name": "gitchi",
+  "description": "Gitchi, a 3D pet for Claude Code",
+  "owner": {
+    "name": "juliusmarkwei"
+  },
+  "plugins": [
+    {
+      "name": "gitchi",
+      "source": "./",
+      "description": "A 3D pet that floats over Claude Code and eats your git commits"
+    }
+  ]
+}

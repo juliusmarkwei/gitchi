@@ -1,0 +1,10 @@
+{
+  "name": "gitchi",
+  "version": "0.2.0",
+  "description": "A 3D pet that floats over Claude Code, eats your git commits and sulks when you don't ship",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "juliusmarkwei"
+  }
+}
