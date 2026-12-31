@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { findRoot, readActivity } from './git.ts'
 import { runLive } from './live.ts'
-import { changePet, describePet, POSITIONS, summarize } from './pet.ts'
+import { changePet, describePet, describeSettings, POSITIONS, SIZES, summarize } from './pet.ts'
 import { exec, loadPet, savePet } from './store.ts'
 import { drawLine, drawPet, drawStats } from './view.ts'
 import { quip } from './words.ts'
@@ -14,7 +14,8 @@ const HELP = `gitchi                      watch your pet
 gitchi status               one line about your pet
 gitchi --name <name>        rename it
 gitchi --root <folder>      set the folder that holds your repos
-gitchi --position <corner>  move it in Claude Code: ${POSITIONS.join(', ')}`
+gitchi --position <corner>  move it in Claude Code: ${POSITIONS.join(', ')}
+gitchi --size <size>        resize it in Claude Code: ${SIZES.join(', ')}`
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -24,6 +25,7 @@ async function main() {
       name: { type: 'string' },
       root: { type: 'string' },
       position: { type: 'string' },
+      size: { type: 'string' },
     },
   })
   const [command, ...extra] = positionals
@@ -31,12 +33,12 @@ async function main() {
   if (extra.length || (command && command !== 'status')) throw new Error(`I don't know "${positionals.join(' ')}"\n\n${HELP}`)
 
   const pet = await loadPet()
-  if (values.name !== undefined || values.root !== undefined || values.position !== undefined) {
+  if (Object.keys(values).length) {
     const root = values.root === undefined ? undefined : resolve(values.root)
     if (root && !(await stat(root).catch(() => null))?.isDirectory()) throw new Error(`${root} is not a folder`)
     const next = changePet(pet, { ...values, root })
     await savePet(next)
-    return console.log(`Saved. ${next.name}: ${next.position ?? 'bottom-right'}, watching ${next.root ?? 'your code folder'}.`)
+    return console.log(describeSettings(next))
   }
 
   const root = pet.root ?? (await findRoot(exec, homedir()))

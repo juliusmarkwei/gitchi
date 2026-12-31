@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import { findRoot, readActivity } from '../src/git.ts'
-import { changePet, describePet, parseOption, streakDays, summarize } from '../src/pet.ts'
+import { changePet, describePet, parseOptions, streakDays, summarize } from '../src/pet.ts'
 import type { Mood, Stage } from '../src/pet.ts'
 import { drawPixels, toCells } from '../src/render.ts'
 import { exec } from '../src/store.ts'
@@ -44,11 +44,12 @@ test('streak survives until the end of the next day', () => {
   assert.equal(streakDays([commit(49)], now), 0)
 })
 
-test('reads one flag typed after /gitchi', () => {
-  assert.deepEqual(parseOption('--position top-left'), { position: 'top-left' })
-  assert.deepEqual(parseOption(' --root=/my code '), { root: '/my code' })
-  for (const bad of ['top-left', '--position', '--color red']) assert.equal(parseOption(bad), null)
+test('reads the flags typed after /gitchi', () => {
+  assert.deepEqual(parseOptions('--position top-left'), { position: 'top-left' })
+  assert.deepEqual(parseOptions(' --root=/my code --size large '), { root: '/my code', size: 'large' })
+  for (const bad of ['top-left', '--position', '--color red', '--size large --color red']) assert.equal(parseOptions(bad), null)
   assert.throws(() => changePet(pet, { position: 'middle' }), /Position must be/)
+  assert.throws(() => changePet(pet, { size: 'huge' }), /Size must be/)
   assert.throws(() => changePet(pet, { name: ' ' }), /between 1 and 16/)
 })
 
@@ -97,9 +98,9 @@ test('the command saves flags and rejects bad ones', t => {
   const home = tempFolder(t)
   const gitchi = (...args: string[]) =>
     execFileSync(process.execPath, ['dist/cli.js', ...args], { env: { ...process.env, GITCHI_HOME: home }, encoding: 'utf8', stdio: 'pipe' })
-  gitchi('--position', 'top-left', '--name', 'Biscuit', '--root', home)
+  gitchi('--position', 'top-left', '--size', 'small', '--name', 'Biscuit', '--root', home)
   const saved = JSON.parse(readFileSync(join(home, 'pet.json'), 'utf8'))
-  assert.deepEqual([saved.position, saved.name, saved.root], ['top-left', 'Biscuit', home])
+  assert.deepEqual([saved.position, saved.size, saved.name, saved.root], ['top-left', 'small', 'Biscuit', home])
   assert.throws(() => gitchi('--position', 'middle'), /Position must be one of/)
   assert.throws(() => gitchi('--root', join(home, 'nope')), /is not a folder/)
   assert.throws(() => gitchi('dance'), /don't know/)

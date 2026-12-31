@@ -2,23 +2,23 @@ import type { ClientModule } from 'claude-code'
 
 import { EYES, FUR } from '../src/model.ts'
 import type { Rgb } from '../src/model.ts'
-import type { Mood, Stage } from '../src/pet.ts'
+import type { Mood, Size, Stage } from '../src/pet.ts'
 import { drawPixels, toCells, turn } from '../src/render.ts'
 import type { Cell } from '../src/render.ts'
 import { purr } from '../src/words.ts'
-import { COLUMNS, MODEL_ROWS } from './size.ts'
+import { measure } from './size.ts'
 
 const FRAME_MS = 250
 const STEPS = 32
 const REACTION_FRAMES = 12
 
-type Props = { name: string; stage: Stage; mood: Mood; eaten: number }
+type Props = { name: string; stage: Stage; mood: Mood; eaten: number; size: Size }
 type State = { tick: number; eaten: number; reaction: 'purr' | 'nom' | null; until: number; isHovered: boolean }
 
 const frames = new Map<string, Cell[][]>()
 
-function frame(stage: Stage, mood: Mood, step: number, reaction: State['reaction']) {
-  const key = [stage, mood, step, reaction].join()
+function frame(size: Size, stage: Stage, mood: Mood, step: number, reaction: State['reaction']) {
+  const key = [size, stage, mood, step, reaction].join()
   const saved = frames.get(key)
   if (saved) return saved
   const isBlinking = !reaction && step % 16 === 5
@@ -29,7 +29,8 @@ function frame(stage: Stage, mood: Mood, step: number, reaction: State['reaction
     eyes: reaction ? 'smile' : isBlinking ? 'closed' : EYES[mood],
     mouthOpen: reaction === 'nom' && step % 2 === 0,
   } as const
-  const cells = toCells(drawPixels(pose, COLUMNS * 2, MODEL_ROWS * 2, 1))
+  const { columns, modelRows } = measure(size)
+  const cells = toCells(drawPixels(pose, columns * 2, modelRows * 2, 1))
   if (frames.size > 300) frames.clear()
   frames.set(key, cells)
   return cells
@@ -37,7 +38,8 @@ function frame(stage: Stage, mood: Mood, step: number, reaction: State['reaction
 
 const hex = (color?: Rgb) => color && (`#${color.map(channel => Math.round(channel).toString(16).padStart(2, '0')).join('')}` as const)
 
-const Pet: ClientModule<Props, State> = ({ name, stage, mood, eaten }, surface) => {
+const Pet: ClientModule<Props, State> = ({ name, stage, mood, eaten, size }, surface) => {
+  const { columns } = measure(size)
   const { Box, Text } = surface.elements
   const state = surface.state ?? { tick: 0, eaten, reaction: null, until: 0, isHovered: false }
   const patch = (change: Partial<State>) => surface.setState({ ...(surface.state ?? state), ...change })
@@ -61,8 +63,8 @@ const Pet: ClientModule<Props, State> = ({ name, stage, mood, eaten }, surface) 
 
   const label = state.reaction === 'nom' ? 'Nom!' : state.reaction === 'purr' ? purr(mood) : state.isHovered ? mood : name
   return (
-    <Box flexDirection="column" width={COLUMNS}>
-      {frame(stage, mood, state.tick % STEPS, state.reaction).map(row => (
+    <Box flexDirection="column" width={columns}>
+      {frame(size, stage, mood, state.tick % STEPS, state.reaction).map(row => (
         <Box>
           {row.map(({ glyph, front, back }) => (
             <Text color={hex(front)} backgroundColor={hex(back)}>
@@ -71,8 +73,8 @@ const Pet: ClientModule<Props, State> = ({ name, stage, mood, eaten }, surface) 
           ))}
         </Box>
       ))}
-      <Box justifyContent="center" width={COLUMNS}>
-        <Text color={hex(FUR[mood])}>{label.slice(0, COLUMNS)}</Text>
+      <Box justifyContent="center" width={columns}>
+        <Text color={hex(FUR[mood])}>{label.slice(0, columns)}</Text>
       </Box>
     </Box>
   )

@@ -6,11 +6,15 @@ export type Mood = 'ecstatic' | 'happy' | 'suspicious' | 'peckish' | 'grumpy' | 
 export const POSITIONS = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'off'] as const
 export type Position = (typeof POSITIONS)[number]
 
+export const SIZES = ['small', 'medium', 'large'] as const
+export type Size = (typeof SIZES)[number]
+
 export interface Pet {
   name: string
   hatchedAt: number
   root?: string
   position?: Position
+  size?: Size
 }
 
 export interface Summary {
@@ -34,34 +38,44 @@ const STAGES = [
 
 export const hatch = (now: number): Pet => ({ name: 'Gitchi', hatchedAt: now })
 
-export const isPosition = (value: unknown): value is Position => POSITIONS.includes(value as Position)
-
 export function parsePet(raw: string): Pet {
   const pet = JSON.parse(raw)
   if (typeof pet?.name !== 'string' || !Number.isFinite(pet.hatchedAt)) throw new Error('pet.json is not a valid pet file')
   return pet
 }
 
-export type Options = Partial<Record<'name' | 'root' | 'position', string>>
+export type Options = Partial<Record<'name' | 'root' | 'position' | 'size', string>>
 
-export function parseOption(text: string): Options | null {
-  const [, flag, value] = /^--(name|root|position)(?:\s+|=)(\S.*)$/.exec(text.trim()) ?? []
-  return flag && value ? { [flag]: value } : null
+export function parseOptions(text: string): Options | null {
+  const options: Options = {}
+  for (const part of text.trim().split(/\s+(?=--)/)) {
+    const [, flag, value] = /^--(name|root|position|size)(?:\s+|=)(\S.*)$/.exec(part) ?? []
+    if (!flag || !value) return null
+    options[flag as keyof Options] = value
+  }
+  return options
 }
 
-export function changePet(pet: Pet, { name, root, position }: Options): Pet {
+function choose<T extends string>(label: string, choices: readonly T[], value: string): T {
+  const choice = choices.find(name => name === value)
+  if (!choice) throw new Error(`${label} must be one of: ${choices.join(', ')}`)
+  return choice
+}
+
+export function changePet(pet: Pet, { name, root, position, size }: Options): Pet {
   const next = { ...pet }
   if (name !== undefined) {
     next.name = name.replace(/\p{Cc}/gu, '').trim()
     if (!next.name || next.name.length > 16) throw new Error('Give me a name between 1 and 16 characters')
   }
   if (root !== undefined) next.root = root
-  if (position !== undefined) {
-    if (!isPosition(position)) throw new Error(`Position must be one of: ${POSITIONS.join(', ')}`)
-    next.position = position
-  }
+  if (position !== undefined) next.position = choose('Position', POSITIONS, position)
+  if (size !== undefined) next.size = choose('Size', SIZES, size)
   return next
 }
+
+export const describeSettings = ({ name, position = 'bottom-right', size = 'medium', root = 'your code folder' }: Pet) =>
+  `Saved. ${name}: ${size}, ${position}, watching ${root}.`
 
 const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 

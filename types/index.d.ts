@@ -4,6 +4,7 @@ export interface Scene {
     hatchedAt: number
     root?: string
     position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'off'
+    size?: 'small' | 'medium' | 'large'
   }
   summary: {
     lastMeal: { time: number; repo: string } | null
