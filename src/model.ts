@@ -47,14 +47,15 @@ function block(x: number, y: number, z: number, [cx, cy, cz]: Point, [hx, hy, hz
   const dx = Math.abs(x - cx) - hx + round
   const dy = Math.abs(y - cy) - hy + round
   const dz = Math.abs(z - cz) - hz + round
-  const outside = Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0))
-  return outside + Math.min(Math.max(dx, dy, dz), 0) - round
+  const [ox, oy, oz] = [Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0)]
+  return Math.sqrt(ox * ox + oy * oy + oz * oz) + Math.min(Math.max(dx, dy, dz), 0) - round
 }
 
 function stud(x: number, y: number, z: number, cy: number, radius: number, half: number) {
-  const dr = Math.hypot(x, z) - radius
+  const dr = Math.sqrt(x * x + z * z) - radius
   const dy = Math.abs(y - cy) - half
-  return Math.hypot(Math.max(dr, 0), Math.max(dy, 0)) + Math.min(Math.max(dr, dy), 0)
+  const [or, oy] = [Math.max(dr, 0), Math.max(dy, 0)]
+  return Math.sqrt(or * or + oy * oy) + Math.min(Math.max(dr, dy), 0)
 }
 
 export function createModel({ stage, mood, eyes, mouthOpen }: Omit<Pose, 'yaw'>) {

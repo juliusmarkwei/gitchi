@@ -10,7 +10,7 @@ const FAR = 1.5
 const NEAR_ENOUGH = 0.01
 const LIGHT = [-0.45, 0.68, 0.58] as const
 
-export function drawPixels(pose: Pose, width: number, height: number, samples = 2): Pixel[][] {
+export function drawPixels(pose: Pose, width: number, height: number, samples = 2, aspect = 2): Pixel[][] {
   const { distance, color } = createModel(pose)
   const [cosY, sinY, cosT, sinT] = [Math.cos(pose.yaw), Math.sin(pose.yaw), Math.cos(TILT), Math.sin(TILT)]
   const unit = HEIGHT / height
@@ -48,7 +48,7 @@ export function drawPixels(pose: Pose, width: number, height: number, samples = 
       const hits: Rgb[] = []
       for (let i = 0; i < samples; i++) {
         const hit = trace(
-          ((column + (samples > 1 ? 0.25 + (i % 2) * 0.5 : 0.5) - width / 2) * unit) / 2,
+          ((column + (samples > 1 ? 0.25 + (i % 2) * 0.5 : 0.5) - width / 2) * unit) / aspect,
           (height / 2 - row - (i + 0.5) / samples) * unit,
         )
         if (hit) hits.push(hit)

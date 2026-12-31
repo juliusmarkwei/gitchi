@@ -1,20 +1,20 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { findRoot, readActivity } from '../src/git.ts'
-import { changePet, describePet, describeSettings, hatch, parseOptions, parsePet, POSITIONS, SIZES, summarize } from '../src/pet.ts'
-import type { Options, Pet, Summary } from '../src/pet.ts'
+import { changePet, describePet, describeSettings, hatch, parseOptions, parsePet, POSITIONS, SIZES } from '../src/pet.ts'
+import type { Options, Pet } from '../src/pet.ts'
+import { loadSummary, STALE_MS } from '../src/summary.ts'
+import { HEARTBEAT_FILE, isAlive, TERMINALS } from '../src/terminals.ts'
 import { facts, quip } from '../src/words.ts'
 import { measure } from './size.ts'
 import type { Scene } from '../types'
 
 const POLL_MS = 3000
-const STALE_MS = 60_000
 const PROMPT_ROWS = 5
 const FRONT_ROWS = 8
 const NO_FOLDER = 'I cannot find your code folder. Type /gitchi --root <folder>'
 
-const scene = atom({ plugin: 'gitchi', key: 'scene' } as const, null, { shape: 'scene-1' })
+const scene = atom({ plugin: 'gitchi', key: 'scene' } as const, null, { shape: 'scene-2' })
 
 async function folder($: EngineInterface) {
   return (await $.env.get('GITCHI_HOME')) ?? `${await $.env.get('HOME')}/.config/gitchi`
@@ -28,23 +28,25 @@ async function loadPet($: EngineInterface): Promise<Pet> {
   return pet
 }
 
-async function loadSummary($: EngineInterface, pet: Pet, force: boolean): Promise<Summary | null> {
+async function loadHostSummary($: EngineInterface, pet: Pet, force: boolean) {
   const file = `${await folder($)}/summary.json`
-  const now = await $.clock.now()
-  const saved: { at: number; summary: Summary | null } = await $.fs.read(file).then(JSON.parse).catch(() => ({ at: 0, summary: null }))
-  if (!force && now - saved.at < STALE_MS) return saved.summary
+  return loadSummary({
+    home: (await $.env.get('HOME')) ?? '',
+    now: await $.clock.now(),
+    exec: async argv => {
+      const { exitCode, stdout, stderr } = await $.process.run(argv)
+      if (exitCode !== 0) throw new Error(stderr || `${argv[0]} failed`)
+      return stdout.trim()
+    },
+    readSaved: () => $.fs.read(file),
+    save: text => $.fs.write(file, text),
+  }, pet, force)
+}
 
-  await $.fs.write(file, JSON.stringify({ ...saved, at: now }))
-  const exec = async (argv: string[]) => {
-    const { exitCode, stdout, stderr } = await $.process.run(argv)
-    if (exitCode !== 0) throw new Error(stderr || `${argv[0]} failed`)
-    return stdout.trim()
-  }
-  const root = pet.root ?? (await findRoot(exec, (await $.env.get('HOME')) ?? ''))
-  if (!root) return null
-  const summary = summarize(pet, await readActivity(exec, root, now), now)
-  await $.fs.write(file, JSON.stringify({ at: now, summary }))
-  return summary
+async function isOnTerminalWindow($: EngineInterface) {
+  if (!TERMINALS.includes((await $.env.get('__CFBundleIdentifier')) ?? '')) return false
+  const beat = await $.fs.stat(`${await folder($)}/${HEARTBEAT_FILE}`).catch(() => null)
+  return beat !== null && isAlive(beat.mtimeMs, await $.clock.now())
 }
 
 function look({ pet, summary, now }: Scene) {
@@ -52,14 +54,14 @@ function look({ pet, summary, now }: Scene) {
   return { name, stage, mood, eaten, size: pet.size ?? 'medium' }
 }
 
-function place({ position = 'bottom-right', size }: Pet) {
+function place({ pet: { position = 'bottom-right', size }, isElsewhere }: Scene) {
   const { rows, columns } = measure(size)
-  const layer = position === 'off' ? null : position === 'bottom-right' && rows <= FRONT_ROWS ? 'front' : 'back'
+  const layer = position === 'off' || isElsewhere ? null : position === 'bottom-right' && rows <= FRONT_ROWS ? 'front' : 'back'
   return { position, rows, columns, layer }
 }
 
 const isSame = (a: Scene | null, b: Scene) =>
-  a !== null && JSON.stringify([a.pet, a.summary]) === JSON.stringify([b.pet, b.summary]) && b.now - a.now < STALE_MS
+  a !== null && JSON.stringify([a.pet, a.summary, a.isElsewhere]) === JSON.stringify([b.pet, b.summary, b.isElsewhere]) && b.now - a.now < STALE_MS
 
 async function save($: EngineInterface, { root, ...options }: Options) {
   const path = root?.replace(/^~(?=\/|$)/, (await $.env.get('HOME')) ?? '~')
@@ -73,9 +75,9 @@ async function save($: EngineInterface, { root, ...options }: Options) {
 
 async function refresh($: EngineInterface, force = false) {
   const pet = await loadPet($)
-  const summary = await loadSummary($, pet, force)
+  const summary = await loadHostSummary($, pet, force)
   if (!summary) return
-  const next = { pet, summary, now: await $.clock.now() }
+  const next = { pet, summary, now: await $.clock.now(), isElsewhere: await isOnTerminalWindow($) }
   if (!isSame(await read($, scene), next)) await update($, scene, () => next)
 }
 
@@ -128,7 +130,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     const current = await read($, scene)
     if (e.surface !== 'terminal' || !current) return next(e)
-    const { rows, columns, layer } = place(current.pet)
+    const { rows, columns, layer } = place(current)
     if (layer !== 'front' || e.props.floatRows < rows || e.props.floatColumns < columns) return next(e)
 
     const { Box, Client } = $.ui.resolve(e)
@@ -144,7 +146,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Underlay' }, async ($, e, next) => {
     const current = await read($, scene)
     if (e.surface !== 'terminal' || !current) return next(e)
-    const { position, rows, columns, layer } = place(current.pet)
+    const { position, rows, columns, layer } = place(current)
     if (layer !== 'back' || e.props.rows < rows + PROMPT_ROWS || e.props.columns < columns + 2) return next(e)
 
     const { Box, Client } = $.ui.resolve(e)

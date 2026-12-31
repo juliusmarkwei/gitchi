@@ -10,6 +10,7 @@ import { changePet, describePet, parseOptions, streakDays, summarize } from '../
 import type { Mood, Stage } from '../src/pet.ts'
 import { drawPixels, toCells } from '../src/render.ts'
 import { exec } from '../src/store.ts'
+import { loadSummary } from '../src/summary.ts'
 
 const HOUR = 3_600_000
 const now = new Date(2026, 11, 31, 15).getTime()
@@ -85,6 +86,30 @@ test('reads own commits only, and finds unpushed ones', async t => {
   assert.equal((await read()).unpushed.length, 1)
   git('push', 'origin', 'HEAD')
   assert.equal((await read()).unpushed.length, 0)
+})
+
+test('shares one repo scan until it is stale or forced', async t => {
+  const home = tempFolder(t)
+  mkdirSync(join(home, 'code'))
+  let saved = ''
+  let scans = 0
+  const load = (time: number, force = false) =>
+    loadSummary({
+      home,
+      now: time,
+      exec: argv => {
+        if (argv.includes('-maxdepth') || argv.some(part => part.includes('-maxdepth'))) scans++
+        return exec(argv)
+      },
+      readSaved: async () => saved,
+      save: async text => (saved = text),
+    }, pet, force)
+  assert.equal((await load(now))?.eaten, 0)
+  await load(now + 30_000)
+  assert.equal(scans, 1)
+  await load(now + 30_000, true)
+  await load(now + 100_000)
+  assert.equal(scans, 3)
 })
 
 test('finds the code folder, or says there is none', async t => {

@@ -8,7 +8,9 @@ import { hatch, parsePet } from './pet.ts'
 import type { Pet } from './pet.ts'
 
 const run = promisify(execFile)
-const file = join(process.env.GITCHI_HOME ?? join(homedir(), '.config', 'gitchi'), 'pet.json')
+export const inHome = (name: string) => join(process.env.GITCHI_HOME ?? join(homedir(), '.config', 'gitchi'), name)
+
+const file = inHome('pet.json')
 
 export const exec: Exec = async ([command = '', ...args]) =>
   (await run(command, args, { maxBuffer: 64 * 1024 * 1024 })).stdout.trim()

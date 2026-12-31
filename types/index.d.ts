@@ -13,6 +13,7 @@ export interface Scene {
     unpushed: number
   }
   now: number
+  isElsewhere: boolean
 }
 
 declare module 'claude-code' {

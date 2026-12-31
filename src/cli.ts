@@ -3,7 +3,9 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { runFloat } from './float.ts'
 import { findRoot, readActivity } from './git.ts'
+import { floatBinary, install, uninstall } from './install.ts'
 import { runLive } from './live.ts'
 import { changePet, describePet, describeSettings, POSITIONS, SIZES, summarize } from './pet.ts'
 import { exec, loadPet, savePet } from './store.ts'
@@ -12,10 +14,14 @@ import { quip } from './words.ts'
 
 const HELP = `gitchi                      watch your pet
 gitchi status               one line about your pet
+gitchi install              float it over every terminal window (macOS)
+gitchi uninstall            stop floating it over terminals
 gitchi --name <name>        rename it
 gitchi --root <folder>      set the folder that holds your repos
-gitchi --position <corner>  move it in Claude Code: ${POSITIONS.join(', ')}
-gitchi --size <size>        resize it in Claude Code: ${SIZES.join(', ')}`
+gitchi --position <corner>  move it: ${POSITIONS.join(', ')}
+gitchi --size <size>        resize it: ${SIZES.join(', ')}`
+
+const COMMANDS = ['status', 'install', 'uninstall', 'float']
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -30,7 +36,7 @@ async function main() {
   })
   const [command, ...extra] = positionals
   if (values.help || command === 'help') return console.log(HELP)
-  if (extra.length || (command && command !== 'status')) throw new Error(`I don't know "${positionals.join(' ')}"\n\n${HELP}`)
+  if (extra.length || (command && !COMMANDS.includes(command))) throw new Error(`I don't know "${positionals.join(' ')}"\n\n${HELP}`)
 
   const pet = await loadPet()
   if (Object.keys(values).length) {
@@ -40,6 +46,16 @@ async function main() {
     await savePet(next)
     return console.log(describeSettings(next))
   }
+
+  if (command === 'install') {
+    await install()
+    return console.log(`${pet.name} now floats over every terminal window, and comes back when you log in.`)
+  }
+  if (command === 'uninstall') {
+    await uninstall()
+    return console.log(`${pet.name} no longer floats over your terminals. Your pet is safe.`)
+  }
+  if (command === 'float') return runFloat(floatBinary)
 
   const root = pet.root ?? (await findRoot(exec, homedir()))
   if (!root) throw new Error('I cannot find your code folder. Run: gitchi --root <folder>')
