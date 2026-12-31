@@ -1,0 +1,28 @@
+{
+  "name": "gitchi",
+  "version": "0.2.0",
+  "description": "A 3D terminal pet that eats your git commits and sulks when you don't ship",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "gitchi": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "tsc -p tsconfig.build.json",
+    "start": "pnpm build && node dist/cli.js",
+    "test": "tsc && pnpm build && node --experimental-strip-types --test && claude plugin test .",
+    "picture": "node --experimental-strip-types --no-warnings scripts/picture.ts docs/gitchi.svg 36 hatchling,happy,-0.3,open kid,ecstatic,0.3,smile adult,happy,-0.45,open adult,grumpy,0.25,angry elder,suspicious,-0.3,narrow"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  },
+  "repository": "github:juliusmarkwei/gitchi"
+}
