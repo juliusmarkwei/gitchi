@@ -1,6 +1,6 @@
 # gitchi
 
-A 3D pet that floats over Claude Code and eats your git commits. Ship, and it grows. Stop shipping, and it sulks.
+A blocky 3D pet that floats over Claude Code and eats your git commits. Ship, and it grows. Stop shipping, and it sulks.
 
 ![Gitchi growing from a hatchling to an elder, in different moods](docs/gitchi.png)
 
@@ -18,12 +18,13 @@ It appears in new Claude Code sessions, and in ones that are already open (type 
 | --- | --- |
 | `/gitchi` | How your pet is doing |
 | `/gitchi --position top-right` | Move it: `bottom-right`, `bottom-left`, `top-right`, `top-left` or `off` |
+| `/gitchi --size large` | Resize it: `small`, `medium` or `large` |
 | `/gitchi --root ~/code` | Set the folder that holds your repos |
 | `/gitchi --name Biscuit` | Rename it |
 
-Click the pet to stroke it. A new position reaches every open session within a few seconds.
+Click the pet to stroke it. You can use several flags at once. A change reaches every open session within a few seconds.
 
-In `bottom-right`, the default, the pet sits in front of the conversation. Claude Code only lets things float in front there, so in the other corners it sits behind the text.
+A `small` or `medium` pet in `bottom-right`, the default, sits in front of the conversation. Claude Code only lets things up to 8 rows tall float in front, and only there, so a `large` pet and the other corners sit behind the text.
 
 ## What it eats
 
